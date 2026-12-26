@@ -21,7 +21,8 @@ def full_snapshot(disks=1, limits=3, stale=False, accounts=("",)):
     reset = datetime.now(timezone.utc) + timedelta(days=6, hours=23)
     return render.Snapshot(
         datetime(2026, 12, 23, 23, 58),
-        system.SystemStats(100, 100, 128 * 1024**3, 128 * 1024**3, 9e9, 9e9, [0, 100] * 30, [100] * 60, [0, 9e9] * 30, [9e9] * 60, [0, 5, 100, 100] * 8),
+        system.SystemStats(100, 100, 128 * 1024**3, 128 * 1024**3, 9e9, 9e9, [0, 100] * 30, [100] * 60, [0, 9e9] * 30, [9e9] * 60, [0, 5, 100, 100] * 8,
+                           100.0, 9e9, 9e9, [0, 100] * 30),
         [system.Disk(f"{c}:", 99.9, 10**13, 2 * 10**13) for c in "CDEFG"[:disks]],
         system.TopProcesses([("W" * 60, 100.0)] * 8, [("tiến trình " * 9, 64 * 1024**3)] * 8),
         [claude.Session("W" * 90, "W" * 90, s, time.time() - 9e5, "", accounts[-1]) for s in ("waiting", "working", "idle")] * 5,
@@ -48,6 +49,8 @@ def test_formatting():
     assert [render.fmt_duration(s) for s in (-5, 16, 59, 60, 960, 3600, 57600, 3660 * 5, 86400, 90000)] == [
         "0s", "16s", "59s", "1m", "16m", "1h", "16h", "5h05", "1n", "1n 1h"]
     assert render.fmt_rate(6554) == "6.4 KB/s" and render.fmt_rate(5 * 1024**2) == "5.0 MB/s"
+    assert [render.fmt_disk_rate(mb * 1024**2) for mb in (0, 18.5, 99.96, 7000)] == [
+        "0.0 MB/s", "18.5 MB/s", "100 MB/s", "7000 MB/s"]
     assert render.level_color(74) == render.CYAN and render.level_color(90) == render.RED
 
 
@@ -55,6 +58,23 @@ def test_vpn_traffic_is_not_counted_twice():
     old = {"Wi-Fi": Net(0, 0), "VPN": Net(0, 0), "Loopback 1": Net(0, 0)}
     new = {"Wi-Fi": Net(1000, 50), "VPN": Net(950, 40), "Loopback 1": Net(9999, 9999), "Mới": Net(7777, 7)}
     assert system.busiest_rate(old, new, 2) == (500, 25)
+
+
+def test_disk_activity_between_two_readings():
+    second = 10**7
+    assert system.disk_activity((0, 0, 0, 0), (4000, 1000, second * 3 // 2, 2 * second)) == (25, 2000, 500)
+    assert system.disk_activity((0, 0, 0, 0), (0, 0, 3 * second, 2 * second))[0] == 0  # idle may slightly exceed the clock
+    assert system.disk_activity((0, 0, 0, 0), (10**9, 0, 0, 1000)) == (0, 0, 0)
+
+
+@pytest.mark.parametrize("counters", [None, (0, 0, 0, 0)])
+def test_disk_panel_falls_back_to_capacity_without_counters(monkeypatch, counters):
+    monkeypatch.setattr(system, "read_disk_counters", lambda: counters)
+    stats = system.SystemSampler().sample()
+    assert stats.disk_active == (None if counters is None else 0) and stats.disk_history == [0]
+    disk = system.Disk("C:", 80, 10**11, 5 * 10**11)
+    for portrait in (False, True):
+        assert render.render(render.Snapshot(datetime(2026, 1, 1), stats, [disk]), portrait)
 
 
 def test_process_list_contains_this_process():

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import msvcrt
+import os
 import struct
 import sys
 import threading
@@ -87,6 +88,40 @@ def listen_hotkeys(actions: dict) -> list[int]:
     threading.Thread(target=loop, daemon=True, name="hotkeys").start()
     ready.wait(2)
     return failed
+
+
+_kernel32 = ctypes.WinDLL("kernel32")
+_kernel32.CreateFileW.restype = wintypes.HANDLE
+_kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                  wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+_kernel32.DeviceIoControl.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                      ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p]
+_kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+_INVALID_HANDLE = ctypes.c_void_p(-1).value
+_SHARE_READ_WRITE, _OPEN_EXISTING, _IOCTL_DISK_PERFORMANCE = 3, 3, 0x70020
+
+
+def read_disk_counters(drive: str = "") -> tuple[int, int, int, int] | None:
+    """(bytes read, bytes written, idle time, clock) of a drive such as `C:`, by default
+    the Windows drive. Times are in 100 ns. None if Windows does not provide them.
+
+    Opening with access 0 only allows querying, so it needs no admin rights.
+    """
+    path = "\\\\.\\" + (drive or os.environ.get("SystemDrive", "C:"))
+    handle = _kernel32.CreateFileW(path, 0, _SHARE_READ_WRITE, None, _OPEN_EXISTING, 0, None)
+    if handle in (None, _INVALID_HANDLE):
+        return None
+    try:
+        buf, size = ctypes.create_string_buffer(88), wintypes.DWORD()
+        if not _kernel32.DeviceIoControl(handle, _IOCTL_DISK_PERFORMANCE, None, 0, buf, len(buf),
+                                         ctypes.byref(size), None):
+            return None
+    finally:
+        _kernel32.CloseHandle(handle)
+    # Field offsets in DISK_PERFORMANCE
+    read, written, _, _, idle = struct.unpack_from("<5q", buf)
+    clock, = struct.unpack_from("<q", buf, 56)
+    return read, written, idle, clock
 
 
 _ntdll = ctypes.WinDLL("ntdll")

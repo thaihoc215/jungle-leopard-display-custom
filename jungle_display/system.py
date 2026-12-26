@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import psutil
 
-from .windows import read_processes
+from .windows import read_disk_counters, read_processes
 
 HISTORY = 60
 
@@ -34,6 +34,10 @@ class SystemStats:
     down_history: list[float] = field(default_factory=list)
     up_history: list[float] = field(default_factory=list)
     cores: list[float] = field(default_factory=list)  # percent per core
+    disk_active: float | None = None  # percent of time the Windows drive was busy, None if unknown
+    disk_read: float = 0.0            # bytes per second
+    disk_write: float = 0.0
+    disk_history: list[float] = field(default_factory=list)
 
 
 @dataclass
@@ -58,13 +62,22 @@ def busiest_rate(old: dict, new: dict, seconds: float) -> tuple[float, float]:
     return down, up
 
 
+def disk_activity(old: tuple, new: tuple) -> tuple[float, float, float]:
+    """(active percent, read rate, write rate) between two `read_disk_counters` results."""
+    read, written, idle, clock = (b - a for a, b in zip(old, new))
+    if clock < 1_000_000:  # under 0.1 s is too short to measure
+        return 0.0, 0.0, 0.0
+    return min(100.0, max(0.0, 100 - 100 * idle / clock)), max(0, read) * 1e7 / clock, max(0, written) * 1e7 / clock
+
+
 class SystemSampler:
     """The quick stats, sampled every second."""
 
     def __init__(self):
         self._net = psutil.net_io_counters(pernic=True)
         self._at = time.monotonic()
-        self._hist = {k: deque(maxlen=HISTORY) for k in ("cpu", "ram", "down", "up")}
+        self._hist = {k: deque(maxlen=HISTORY) for k in ("cpu", "ram", "down", "up", "disk")}
+        self._disk = read_disk_counters()
         psutil.cpu_percent(percpu=True)  # the first call always returns 0
 
     def sample(self) -> SystemStats:
@@ -73,11 +86,13 @@ class SystemSampler:
         self._net, self._at = net, now
         mem, cores = psutil.virtual_memory(), psutil.cpu_percent(percpu=True)
         cpu = sum(cores) / max(1, len(cores))
-        for key, value in (("cpu", cpu), ("ram", mem.percent), ("down", down), ("up", up)):
+        before, self._disk = self._disk, read_disk_counters()
+        active, read, write = disk_activity(before, self._disk) if before and self._disk else (None, 0.0, 0.0)
+        for key, value in (("cpu", cpu), ("ram", mem.percent), ("down", down), ("up", up), ("disk", active or 0.0)):
             self._hist[key].append(value)
         return SystemStats(
             cpu=cpu, cores=cores, ram_percent=mem.percent, ram_used=mem.total - mem.available,
-            ram_total=mem.total, down=down, up=up,
+            ram_total=mem.total, down=down, up=up, disk_active=active, disk_read=read, disk_write=write,
             **{f"{k}_history": list(v) for k, v in self._hist.items()},
         )
 

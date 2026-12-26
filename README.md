@@ -1,7 +1,7 @@
 # Jungle Display
 
 A dashboard for the Jungle Leopard 9.16" USB display (`33C3:7792`, 1920×462) on Windows:
-CPU, RAM, disks, network, heaviest processes, clock, Claude Code sessions, and Claude and GPT limits.
+CPU, RAM, disk activity and space, network, heaviest processes, clock, Claude Code sessions, and Claude and GPT limits.
 
 ## Everyday use
 

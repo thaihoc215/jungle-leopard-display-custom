@@ -107,6 +107,12 @@ def fmt_rate(rate: float) -> str:
     return f"{rate / 1024:.1f} KB/s"
 
 
+def fmt_disk_rate(rate: float) -> str:
+    """Always in MB/s like Task Manager, so the text keeps nearly the same width."""
+    mb = rate / 1024**2
+    return f"{mb:.1f} MB/s" if mb < 99.95 else f"{mb:.0f} MB/s"
+
+
 def fmt_duration(seconds: float) -> str:
     """Short form: 16s, 16m, 16h, 16h05, 2d 4h (Vietnamese: 2n 4h)."""
     seconds = max(0, int(seconds))
@@ -176,7 +182,28 @@ def _metric(d, x, y, w, h, title, fill, percent, note, history) -> None:
     _spark(d, (x + PAD, y + 146, x + w - PAD, y + h - 18), history, 100, color)
 
 
-def _disks(d, x, y, w, h, disks: list[Disk]) -> None:
+def _disk_activity(d, x, y, w, h, disk: Disk, s: SystemStats) -> None:
+    """How busy the disk is; the free space and the thin bar at the bottom show its capacity."""
+    left, right, inner = x + PAD, x + w - PAD, w - 2 * PAD
+    title, bold = f"{t('Ổ ĐĨA')} {disk.label}", font(23, "semibold")
+    _card(d, x, y, w, h, title, CARD_DISK, "disk")
+    room = inner - 47 - font(24, "semibold").getlength(title)
+    d.text((right, y + 30), fit(t("Còn {}").format(fmt_gb(disk.free)), bold, room), font=bold, fill=TEXT, anchor="rm")
+    percent = f"{s.disk_active:.0f}%"
+    d.text((left - 3, y + 122), percent, font=font(48 if percent == "100%" else 66, "bold"), fill=TEXT, anchor="ls")
+    for i, (name, rate, color) in enumerate((("R", s.disk_read, YELLOW), ("W", s.disk_write, GREEN))):
+        text, line = fmt_disk_rate(rate), y + 76 + i * 31
+        d.text((right, line), text, font=bold, fill=color, anchor="rm")
+        d.text((right - bold.getlength(text) - 8, line), name, font=font(19, "semibold"), fill=DIM, anchor="rm")
+    _spark(d, (left, y + 138, right, y + h - 34), s.disk_history, 100, level_color(s.disk_active))
+    _bar(d, left, y + h - 22, inner, 8, disk.percent, level_color(disk.percent))
+
+
+def _disks(d, x, y, w, h, disks: list[Disk], s: SystemStats) -> None:
+    """One disk: activity if known, else capacity. Several disks: capacity only."""
+    if len(disks) == 1 and s.disk_active is not None:
+        _disk_activity(d, x, y, w, h, disks[0], s)
+        return
     _card(d, x, y, w, h, t("Ổ ĐĨA") + (f" {disks[0].label}" if len(disks) == 1 else ""), CARD_DISK, "disk")
     right = x + w - PAD
     if len(disks) == 1:
@@ -423,7 +450,7 @@ def _landscape(d, snap: Snapshot) -> None:
     s, size = snap.system, (NARROW, HALF)
     _metric(d, x1, top, *size, "CPU", CARD_CPU, s.cpu, "", s.cpu_history)
     _metric(d, x2, top, *size, "RAM", CARD_RAM, s.ram_percent, _ram_note(s), s.ram_history)
-    _disks(d, x1, bottom, *size, snap.disks)
+    _disks(d, x1, bottom, *size, snap.disks, s)
     _top(d, x2, bottom, *size, snap.top)
     _clock(d, x3, top, COLUMN, HALF, snap.now)
     _network(d, x3, bottom, COLUMN, HALF, s)
@@ -437,7 +464,7 @@ def _portrait(d, snap: Snapshot) -> None:
         (200, _clock, (snap.now,)),
         (206, _metric, ("CPU", CARD_CPU, s.cpu, "", s.cpu_history)),
         (206, _metric, ("RAM", CARD_RAM, s.ram_percent, _ram_note(s), s.ram_history)),
-        (210, _disks, (snap.disks,)),
+        (210, _disks, (snap.disks, s)),
         (212, _top, (snap.top,)),
         (206, _network, (s,)),
     ):

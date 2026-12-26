@@ -41,3 +41,11 @@ def test_hotkey_calls_the_action_and_reports_conflicts():
     listener = next(t for t in threading.enumerate() if t.name == "hotkeys")
     ctypes.windll.user32.PostThreadMessageW(listener.native_id, windows._WM_HOTKEY, key, 0)
     assert pressed.wait(2)
+
+
+def test_disk_counters_grow_and_unknown_drives_are_ignored(tmp_path):
+    before = windows.read_disk_counters()
+    (tmp_path / "data").write_bytes(b"x" * 100_000)
+    after = windows.read_disk_counters()
+    assert all(b >= a > 0 for a, b in zip(before, after)) and after[3] > before[3]
+    assert windows.read_disk_counters("no such drive") is None

@@ -12,7 +12,7 @@ ENGLISH = {
     "Tổng quan": "Overview", "Máy tính": "Computer",
     "Ổ ĐĨA": "DISK", "MẠNG": "NETWORK", "CPU TỪNG NHÂN": "CPU CORES", "HẠN MỨC": "LIMITS",
     "5 GIỜ": "5H", "TUẦN": "WEEK",
-    "còn {}": "{} left", "Còn {} / {}": "{} free of {}",
+    "còn {}": "{} left", "Còn {} / {}": "{} free of {}", "Còn {}": "{} free",
     "{}n": "{}d",
     "{} phiên  ·  {} đang chạy  ·  {} chờ bạn": "{} sessions  ·  {} running  ·  {} waiting",
     "chờ bạn": "waiting", "đang chạy": "running", "rảnh": "idle", "rảnh {}": "idle {}",
