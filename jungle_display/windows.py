@@ -1,4 +1,4 @@
-"""Everything that is Windows only. A version for another OS must reimplement exactly these functions."""
+"""Everything that is Windows only. `macos.py` provides the same names, see `host.py`."""
 
 from __future__ import annotations
 
@@ -10,11 +10,45 @@ import sys
 import threading
 import winreg
 from ctypes import wintypes
+from functools import lru_cache
 from pathlib import Path
+
+import psutil
+from PIL import ImageFont
 
 LAUNCHER = Path(__file__).resolve().parent.parent / "JungleDisplay.pyw"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "JungleDisplay"
+
+_FONT_DIR = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+# weight: (file, name of the variation inside a variable font)
+FONTS = {"regular": (_FONT_DIR / "segoeui.ttf", ""), "semibold": (_FONT_DIR / "seguisb.ttf", ""),
+         "bold": (_FONT_DIR / "segoeuib.ttf", "")}
+# The icons come with the Segoe Fluent Icons font in Windows 11. Windows 10 only has the
+# older font, which lacks some of them, so there the dashboard shows text only.
+ICON_FONT = _FONT_DIR / "SegoeIcons.ttf"
+HAS_ICONS = ICON_FONT.exists()
+
+
+@lru_cache
+def icon_font(size: int) -> ImageFont.FreeTypeFont:
+    return ImageFont.truetype(ICON_FONT, size)
+
+
+def draw_icon(d, x: float, y: float, glyph: str, size: int, color: str) -> None:
+    """Draw an icon with its left edge at x, centered on y."""
+    d.text((x, y), glyph, font=icon_font(size), fill=color, anchor="lm")
+
+
+def read_keychain(service: str) -> str | None:
+    """Always None: on Windows, Claude Code keeps its sign-in in a file."""
+    return None
+
+
+def fixed_mounts() -> list[tuple[str, str]]:
+    """(label, folder) of the fixed disks: no network drives, optical drives or empty card readers."""
+    return [(part.mountpoint.rstrip("\\"), part.mountpoint)
+            for part in psutil.disk_partitions(all=False) if "fixed" in part.opts]
 
 
 def acquire_lock(path: Path):
@@ -34,6 +68,39 @@ def prepare_window() -> None:
     """Sharp text on scaled displays, and a separate taskbar icon."""
     ctypes.windll.shcore.SetProcessDpiAwareness(1)
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("JungleDisplay")
+
+
+WINDOW_FONTS = {"normal": ("Segoe UI", 10), "strong": ("Segoe UI Semibold", 10), "status": ("Segoe UI Semibold", 11)}
+AUTOSTART_TEXT = "Tự chạy cùng Windows"
+AUTOSTART_ERROR = "Windows không cho đổi cài đặt tự chạy."
+HOTKEY_TEXT = "Đổi trang: Ctrl + Alt + PgDn / PgUp.  Đóng cửa sổ thì app vẫn chạy."
+NO_WINDOW_TEXT = "App đang chạy ở chế độ không có cửa sổ.\nBấm stop.cmd rồi mở lại."
+
+
+def window_scale(root) -> float:
+    return root.winfo_fpixels("1i") / 96
+
+
+def window_image(img, root):
+    """The image in the form Tk can show."""
+    from PIL import ImageTk  # load Tk only when needed
+    return ImageTk.PhotoImage(img, master=root)
+
+
+def connect_window(root, show, quit) -> None:
+    """Nothing to do: Windows has no app-wide open and quit commands."""
+
+
+def window_visible(visible: bool) -> None:
+    """Nothing to do: the taskbar button comes and goes with the window."""
+
+
+def start_tray(tray) -> None:
+    tray.run_detached()
+
+
+def stop_tray(tray) -> None:
+    tray.stop()
 
 
 def _launch_command() -> str:

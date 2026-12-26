@@ -3,6 +3,9 @@
 A dashboard for the Jungle Leopard 9.16" USB display (`33C3:7792`, 1920×462) on Windows:
 CPU, RAM, disk activity and space, network, heaviest processes, clock, Claude Code sessions, and Claude and GPT limits.
 
+It also runs on macOS, see [macOS](#macos). How the app works inside, with diagrams:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Everyday use
 
 Double-click the **Jungle Display** shortcut on the Desktop, or `start.cmd`. The window shows a preview
@@ -47,6 +50,29 @@ uv pip install -r requirements.txt
 uv pip install pytest; .venv\Scripts\python -m pytest  # tests
 ```
 
+## macOS
+
+```bash
+uv venv --python 3.13 .venv
+uv pip install -r requirements.txt
+.venv/bin/python -m jungle_display.macos_app   # creates ~/Applications/Jungle Display.app
+```
+
+Then open **Jungle Display** from Spotlight or Finder. The first time, macOS may ask for access to the folder
+this project is in, for example Desktop; the app cannot start without it. Run the last command again after
+moving the folder.
+
+It has the same window as on Windows, with these differences:
+
+- Closing the window leaves an icon in the menu bar; its menu has Open window, Start/Stop, pages and Quit.
+- The page shortcut is **Control + Option + PgDn / PgUp** (on a MacBook, Fn + ↓ / ↑ for PgDn / PgUp).
+- **Start at login** adds a file to `~/Library/LaunchAgents`.
+- How busy the disk is, is an estimate: macOS gives no exact number. Read and write speeds are exact.
+- Instead of the `.cmd` files, use the commands above with `.venv/bin/python`.
+
+If the app cannot reach the display and
+even `info` hangs, unplug the USB cable and plug it back in.
+
 ## Source code
 
 - `panel.py`: communication with the display
@@ -54,14 +80,14 @@ uv pip install pytest; .venv\Scripts\python -m pytest  # tests
 - `claude.py`: Claude sessions and limits
 - `codex.py`: ChatGPT limits
 - `render.py`: landscape and portrait layouts, colors, text and icons; change the look here.
-  Icons come from the Segoe Fluent Icons font in Windows 11; machines without it show text only
+  On Windows the icons come from the Segoe Fluent Icons font in Windows 11; without it there is text only
 - `lang.py`: Vietnamese and English display text
 - `app.py`: main loop, reconnecting, command line
 - `gui.py`: control window and the icon next to the clock
 - `settings.py`: settings stored in `data`
-- `windows.py`: everything that is Windows only (single-copy lock, autostart, hotkeys, process list);
-  a macOS version needs its own version of this file, of the fonts in `render.py` and of the token
-  reading in `claude.py`
+- `macos_app.py`: creates `Jungle Display.app`
+- `host.py`: picks `windows.py` or `macos.py`, which hold everything specific to one system (fonts, icons,
+  single-copy lock, autostart, hotkeys, process list)
 
 ## Claude data
 
@@ -75,6 +101,9 @@ Limits are fetched with the sign-in token in each folder's `.credentials.json`, 
 `api.anthropic.com`, about every 2 minutes. The token is never logged or saved. This API is not
 officially documented, so it may change. On errors or an expired sign-in, the dashboard keeps the latest
 numbers and marks them "old data"; the app never refreshes the sign-in itself.
+
+On macOS, Claude Code keeps the sign-in of `~/.claude` in the login keychain instead of a file, and the app
+reads it from there. macOS may ask for permission; after a refusal the app asks again after 10 minutes.
 
 ## GPT data
 

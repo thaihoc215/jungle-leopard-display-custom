@@ -26,9 +26,12 @@ from pathlib import Path
 
 import psutil
 
+from . import host
+
 log = logging.getLogger(__name__)
 
 CLAUDE_DIR = Path.home() / ".claude"
+KEYCHAIN_SERVICE = "Claude Code-credentials"
 USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
 
 WAITING, WORKING, IDLE = "waiting", "working", "idle"
@@ -156,10 +159,21 @@ def claude_homes() -> list[Path]:
     return [CLAUDE_DIR, *sorted((Path.home() / "claude-homes").glob("*/.claude"))]
 
 
+def _read_login(claude_dir: Path) -> dict:
+    """The sign-in Claude Code saved: in the folder, or on macOS in the keychain for the default folder."""
+    try:
+        text = (claude_dir / ".credentials.json").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = host.read_keychain(KEYCHAIN_SERVICE) if claude_dir == CLAUDE_DIR else None
+        if text is None:
+            raise
+    return json.loads(text)["claudeAiOauth"]
+
+
 def read_account(claude_dir: Path) -> Account | None:
     """The sign-in in this folder. Team and Enterprise plans count as work."""
     try:
-        oauth = json.loads((claude_dir / ".credentials.json").read_text(encoding="utf-8"))["claudeAiOauth"]
+        oauth = _read_login(claude_dir)
         label = WORK if oauth.get("subscriptionType") in ("team", "enterprise") else PERSONAL
         return Account(str(oauth.get("accountUuid") or claude_dir), label, read_token(claude_dir))
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
@@ -252,7 +266,7 @@ def parse_usage(data: object) -> list[Limit]:
 def read_token(claude_dir: Path = CLAUDE_DIR) -> str | None:
     """A token that is still valid, or None. Never refreshes it: that is Claude Code's job."""
     try:
-        oauth = json.loads((claude_dir / ".credentials.json").read_text(encoding="utf-8"))["claudeAiOauth"]
+        oauth = _read_login(claude_dir)
         if oauth.get("expiresAt", float("inf")) <= time.time() * 1000:
             return None
         return oauth["accessToken"] or None

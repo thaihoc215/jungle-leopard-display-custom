@@ -1,4 +1,4 @@
-"""Talks to the Jungle Leopard / HONGTAI display (USB VID 33C3) over a COM port.
+"""Talks to the Jungle Leopard / HONGTAI display (USB VID 33C3) over a serial port.
 
 Adapted from tzmrit-display (MIT, (c) 2026 Torsten Raudssus), see
 THIRD_PARTY_NOTICES.md.
@@ -135,7 +135,7 @@ class Panel:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.info = PanelInfo()
-        self._serial = serial.Serial(self.port, BAUD, timeout=0.1, write_timeout=5)
+        self._serial = serial.Serial(self.port, BAUD, timeout=0.1, write_timeout=5, exclusive=True)
         try:
             self.info = self._read_info()
         except Exception:

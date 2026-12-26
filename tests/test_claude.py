@@ -156,3 +156,21 @@ def test_each_account_keeps_its_own_limits(caplog):
     accounts[0] = claude.Account("new", "Personal", "t-new")  # the folder switched sign-in
     assert read()[0] == ("Personal", 1, False)
     assert "t-job" not in caplog.text
+
+
+def test_keychain_is_used_only_for_the_default_folder_without_a_file(tmp_path, monkeypatch):
+    def login(token):
+        return json.dumps({"claudeAiOauth": {"accessToken": token, "subscriptionType": "max"}})
+
+    default, other = tmp_path / "default", tmp_path / "other"
+    default.mkdir()
+    other.mkdir()
+    monkeypatch.setattr(claude, "CLAUDE_DIR", default)
+    monkeypatch.setattr(claude.host, "read_keychain", lambda service: login("from keychain"))
+    assert claude.read_account(default).token == claude.read_token(default) == "from keychain"
+    assert claude.read_account(other) is None and claude.read_token(other) is None
+    (default / ".credentials.json").write_text(login("from file"))
+    assert claude.read_token(default) == "from file"
+    (default / ".credentials.json").unlink()
+    monkeypatch.setattr(claude.host, "read_keychain", lambda service: None)
+    assert claude.read_account(default) is None and claude.read_token(default) is None

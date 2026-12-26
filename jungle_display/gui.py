@@ -9,9 +9,9 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 import pystray
-from PIL import Image, ImageDraw, ImageTk
+from PIL import Image, ImageDraw
 
-from . import app, lang, settings, windows
+from . import app, host, lang, settings
 from .lang import t
 from .render import BACKGROUND, CARD, CYAN, DIM, GREEN, ORANGE, PAGES, TEXT, YELLOW, fmt_duration, font
 
@@ -56,11 +56,11 @@ def preview_image(frame: Image.Image | None, size: tuple[int, int], message: str
 class Window:
     def __init__(self, root: tk.Tk, engine: app.Engine):
         self.root, self.engine = root, engine
-        self.scale = root.winfo_fpixels("1i") / 96
+        self.scale = host.window_scale(root)
         self.visible = False
         self._events: queue.SimpleQueue = queue.SimpleQueue()  # commands from the tray icon's thread
         self._shown: tuple | None = None
-        self._photo: ImageTk.PhotoImage | None = None
+        self._photo: tk.PhotoImage | None = None
         self._quitting = False
         self.hotkeys_ok = True
         self._style()
@@ -86,18 +86,18 @@ class Window:
         root.configure(bg=BACKGROUND)
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.hide)
-        self._icon = ImageTk.PhotoImage(icon_image(), master=root)
+        self._icon = host.window_image(icon_image(), root)
         root.iconphoto(True, self._icon)
 
         style = ttk.Style(root)
         style.theme_use("clam")
-        style.configure(".", background=BACKGROUND, foreground=TEXT, font=("Segoe UI", 10))
+        style.configure(".", background=BACKGROUND, foreground=TEXT, font=host.WINDOW_FONTS["normal"])
         style.configure("Dim.TLabel", foreground=DIM)
         style.configure("TButton", background=TRACK, bordercolor=TRACK, lightcolor=TRACK, darkcolor=TRACK,
                         focuscolor=DIM, padding=(px(14), px(7)))
         style.map("TButton", background=[("active", "#54409a")])
         style.configure("Main.TButton", background=CYAN, foreground=BACKGROUND, bordercolor=CYAN,
-                        lightcolor=CYAN, darkcolor=CYAN, font=("Segoe UI Semibold", 10))
+                        lightcolor=CYAN, darkcolor=CYAN, font=host.WINDOW_FONTS["strong"])
         style.map("Main.TButton", background=[("active", "#8ff0f8")])
         style.configure("TCheckbutton", indicatorsize=px(14), indicatormargin=(0, 0, px(8), 0))
         style.map("TCheckbutton", background=[("active", BACKGROUND)])
@@ -115,7 +115,7 @@ class Window:
     def _build(self) -> None:
         """Create everything that has text; called again when the language changes."""
         root, px = self.root, lambda n: round(n * self.scale)
-        self.status = ttk.Label(root, font=("Segoe UI Semibold", 11))
+        self.status = ttk.Label(root, font=host.WINDOW_FONTS["status"])
         self.preview = tk.Label(root, bd=0, bg=BACKGROUND)
         self.controls = ttk.Frame(root)
         self.language = ttk.Combobox(root, values=list(lang.LANGUAGES.values()), width=10, state="readonly")
@@ -156,11 +156,11 @@ class Window:
         self.jump_box = ttk.Checkbutton(self.controls, text=t("Tự mở trang Claude khi có phiên chờ"),
                                         variable=self.jump, command=lambda: settings.set_jump(self.jump.get()))
 
-        self.autostart = tk.BooleanVar(root, value=windows.get_autostart())
-        self.autostart_box = ttk.Checkbutton(self.controls, text=t("Tự chạy cùng Windows"),
+        self.autostart = tk.BooleanVar(root, value=host.get_autostart())
+        self.autostart_box = ttk.Checkbutton(self.controls, text=t(host.AUTOSTART_TEXT),
                                              variable=self.autostart, command=self.save_autostart)
         self.hint = ttk.Label(self.controls, style="Dim.TLabel", text=(
-            t("Đổi trang: Ctrl + Alt + PgDn / PgUp.  Đóng cửa sổ thì app vẫn chạy.") if self.hotkeys_ok
+            t(host.HOTKEY_TEXT) if self.hotkeys_ok
             else t("Phím tắt đổi trang đang bị phần mềm khác dùng.")))
         self.quit_button = ttk.Button(self.controls, text=t("Thoát hẳn"), command=self.quit)
         self._parts = (buttons, self.orientation, light, pages, auto, self.jump_box, self.autostart_box, self.hint, self.quit_button)
@@ -209,8 +209,9 @@ class Window:
 
     def show(self) -> None:
         self.visible = True
-        self.autostart.set(windows.get_autostart())
+        self.autostart.set(host.get_autostart())
         self.refresh()
+        host.window_visible(True)
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
@@ -221,12 +222,14 @@ class Window:
         self.root.withdraw()
         self.preview.configure(image="")
         self._photo = self._shown = None
+        host.window_visible(False)
 
     def toggle(self) -> None:
         if self.engine.running:
             self.engine.stop()
         else:
             self.engine.start()
+        self.tray.update_menu()
         self.refresh()
 
     def turn_page(self, step: int) -> None:
@@ -276,13 +279,13 @@ class Window:
     def save_autostart(self) -> None:
         wanted = self.autostart.get()
         try:
-            windows.set_autostart(wanted)
+            host.set_autostart(wanted)
         except OSError as exc:
             log.warning("could not change autostart: %s", exc)
-        actual = windows.get_autostart()
+        actual = host.get_autostart()
         self.autostart.set(actual)
         if actual != wanted:
-            messagebox.showerror(TITLE, t("Windows không cho đổi cài đặt tự chạy."), parent=self.root)
+            messagebox.showerror(TITLE, t(host.AUTOSTART_ERROR), parent=self.root)
 
     def quit(self) -> None:
         """Clear the panel, then exit."""
@@ -295,7 +298,7 @@ class Window:
 
         def finish() -> None:
             if self.engine.finished or time.monotonic() > deadline:
-                self.tray.stop()
+                host.stop_tray(self.tray)
                 self.root.destroy()
             else:
                 self.root.after(50, finish)
@@ -325,7 +328,7 @@ class Window:
         self.toggle_button.configure(text=t("Dừng") if engine.running else t("Chạy"))
         self.page.configure(text=f"{page + 1}/{len(PAGES)}  {t(PAGES[page])}")
         self.orientation.configure(text=t("Hướng: {}").format(t(settings.ORIENTATIONS[rotation])))
-        self._photo = ImageTk.PhotoImage(preview_image(frame, self.preview_size, engine.status), master=self.root)
+        self._photo = host.window_image(preview_image(frame, self.preview_size, engine.status), self.root)
         self.preview.configure(image=self._photo)
 
     def poll(self) -> None:
@@ -344,8 +347,8 @@ class Window:
 
 
 def run_gui(hidden: bool = False) -> int:
-    windows.prepare_window()
-    lock = windows.acquire_lock(settings.DATA / "app.lock")
+    host.prepare_window()
+    lock = host.acquire_lock(settings.DATA / "app.lock")
     if not lock:
         return 0 if hidden else _show_running_copy()
     app.stop_file().unlink(missing_ok=True)
@@ -354,13 +357,16 @@ def run_gui(hidden: bool = False) -> int:
     root.report_callback_exception = lambda *exc: log.error("window error", exc_info=exc)
     engine = app.Engine()
     window = Window(root, engine)
-    window.tray.run_detached()
-    if windows.listen_hotkeys({windows.PAGE_DOWN: lambda: engine.turn_page(1),
-                               windows.PAGE_UP: lambda: engine.turn_page(-1)}):
-        log.warning("the Ctrl+Alt+PgDn/PgUp shortcuts are in use by another app")
+    host.start_tray(window.tray)
+    host.connect_window(root, window.show, window.quit)
+    if host.listen_hotkeys({host.PAGE_DOWN: lambda: engine.turn_page(1),
+                            host.PAGE_UP: lambda: engine.turn_page(-1)}):
+        log.warning("the page shortcuts are in use by another app")
         window.show_hotkey_conflict()
     engine.start()
-    if not hidden:
+    if hidden:
+        host.window_visible(False)
+    else:
         window.show()
     window.poll()
     root.mainloop()
@@ -381,6 +387,6 @@ def _show_running_copy() -> int:
     app.show_file().unlink(missing_ok=True)
     root = tk.Tk()
     root.withdraw()
-    messagebox.showinfo(TITLE, t("App đang chạy ở chế độ không có cửa sổ.\nBấm stop.cmd rồi mở lại."))
+    messagebox.showinfo(TITLE, t(host.NO_WINDOW_TEXT))
     root.destroy()
     return 1

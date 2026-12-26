@@ -13,7 +13,7 @@ from logging.handlers import RotatingFileHandler
 import serial
 from PIL import Image
 
-from . import claude, codex, lang, settings, system, windows
+from . import claude, codex, host, lang, settings, system
 from .panel import Panel, PanelError
 from .render import CLAUDE_PAGE, PAGES, Snapshot, render
 
@@ -174,7 +174,8 @@ def run_loop(snapshot, stop: threading.Event, open_panel=Panel, retry: float = R
             if str(exc) != last_error:
                 last_error = str(exc)
                 log.warning("panel not ready, will retry: %s", last_error)
-            busy = "PermissionError" in last_error
+            # Windows, then macOS
+            busy = any(sign in last_error for sign in ("PermissionError", "Resource busy", "exclusively lock"))
             on_state(False, "Cổng đang bị phần mềm khác dùng" if busy else "Chưa thấy màn hình, hãy kiểm tra cáp USB")
             stop.wait(retry)
         finally:
@@ -276,7 +277,7 @@ def _setup_logging() -> None:
 
 def cmd_run(args) -> int:
     _setup_logging()
-    lock = windows.acquire_lock(settings.DATA / "app.lock")
+    lock = host.acquire_lock(settings.DATA / "app.lock")
     if not lock:
         log.error("the app is already running")
         return 1
@@ -342,8 +343,8 @@ def cmd_gui(args) -> int:
 
 
 def cmd_autostart(args) -> int:
-    windows.set_autostart(args.state == "on")
-    print("Start at Windows sign-in:", "on" if windows.get_autostart() else "off")
+    host.set_autostart(args.state == "on")
+    print("Start at sign-in:", "on" if host.get_autostart() else "off")
     return 0
 
 
@@ -398,7 +399,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("page", help="select the page: 1 overview, 2 Claude Code, 3 computer")
     p.add_argument("number", type=int, choices=range(1, len(PAGES) + 1))
     p.set_defaults(func=cmd_page)
-    p = sub.add_parser("autostart", help="turn starting at Windows sign-in on or off")
+    p = sub.add_parser("autostart", help="turn starting at sign-in on or off")
     p.add_argument("state", choices=("on", "off"))
     p.set_defaults(func=cmd_autostart)
     sub.add_parser("info", help="show panel information").set_defaults(func=cmd_info)
@@ -416,6 +417,6 @@ def main(argv: list[str] | None = None) -> int:
     lang.load()
     try:
         return args.func(args)
-    except (PanelError, serial.SerialException) as exc:
+    except (PanelError, serial.SerialException, NotImplementedError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

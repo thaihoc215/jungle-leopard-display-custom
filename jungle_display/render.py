@@ -3,15 +3,14 @@ returns an image; reads nothing from the machine."""
 
 from __future__ import annotations
 
-import os
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import lru_cache
-from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
+from . import host
 from .claude import PERSONAL, WAITING, WORK, WORKING, Limit, Limits, Session
 from .codex import LABEL as GPT
 from .lang import is_english, t
@@ -56,13 +55,9 @@ BLUE = "#8fb8ff"        # personal account
 PINK = "#ff9ed8"        # work account
 MINT = "#8ff0c8"        # GPT
 
-_FONT_DIR = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
-_FONT_FILES = {"regular": "segoeui.ttf", "semibold": "seguisb.ttf", "bold": "segoeuib.ttf",
-               "icon": "SegoeIcons.ttf"}
-# The icons come with the Segoe Fluent Icons font in Windows 11. Windows 10 only has the
-# older font, which lacks some of them, so there the dashboard shows text only.
-_HAS_ICONS = (_FONT_DIR / _FONT_FILES["icon"]).exists()
+_HAS_ICONS = host.HAS_ICONS
 LAVENDER = "#c7b3ff"
+# Characters of the Segoe Fluent Icons font; macos.py translates them to SF Symbols
 ICONS = {
     "cpu": ("\ueea1", CYAN), "cores": ("\ue950", CYAN), "ram": ("\ueea0", PINK), "disk": ("\ue967", YELLOW),
     "network": ("\ue774", GREEN), "top_cpu": ("\ue9d9", CYAN), "top_ram": ("\ue81e", PINK),
@@ -88,7 +83,11 @@ class Snapshot:
 
 @lru_cache
 def font(size: int, weight: str = "regular") -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(_FONT_DIR / _FONT_FILES[weight], size)
+    path, variation = host.FONTS[weight]
+    face = ImageFont.truetype(path, size)
+    if variation:
+        face.set_variation_by_name(variation)
+    return face
 
 
 def level_color(percent: float, normal: str = CYAN) -> str:
@@ -142,7 +141,7 @@ def _icon(d, x, y, name: str, size: int, color: str = "") -> int:
     if not _HAS_ICONS or name not in ICONS:
         return 0
     glyph, own_color = ICONS[name]
-    d.text((x, y), glyph, font=font(size, "icon"), fill=color or own_color, anchor="lm")
+    host.draw_icon(d, x, y, glyph, size, color or own_color)
     return size + round(size * 0.35)
 
 

@@ -55,8 +55,8 @@ def test_formatting():
 
 
 def test_vpn_traffic_is_not_counted_twice():
-    old = {"Wi-Fi": Net(0, 0), "VPN": Net(0, 0), "Loopback 1": Net(0, 0)}
-    new = {"Wi-Fi": Net(1000, 50), "VPN": Net(950, 40), "Loopback 1": Net(9999, 9999), "Mới": Net(7777, 7)}
+    old = {"Wi-Fi": Net(0, 0), "VPN": Net(0, 0), "Loopback 1": Net(0, 0), "lo0": Net(0, 0)}
+    new = {"Wi-Fi": Net(1000, 50), "VPN": Net(950, 40), "Loopback 1": Net(9999, 9999), "lo0": Net(9999, 9999), "Mới": Net(7777, 7)}
     assert system.busiest_rate(old, new, 2) == (500, 25)
 
 
@@ -221,14 +221,6 @@ def test_slide_moves_in_the_right_direction():
         assert app.slide(lambda img: (frames.append(img.copy()), time.sleep(0.01)), old, new, 0, direction, 0.15) == len(frames) > 3
         middle = frames[len(frames) // 3]
         assert middle.getpixel((side, 5)) == (0, 0, 255) and middle.getpixel((191 - side, 5)) == (255, 0, 0)
-
-
-def test_every_icon_exists_in_the_font():
-    if not render._HAS_ICONS:
-        pytest.skip("Segoe Fluent Icons is not installed")
-    missing = bytes(render.font(40, "icon").getmask("\uffff"))
-    for name, (glyph, _) in render.ICONS.items():
-        assert bytes(render.font(40, "icon").getmask(glyph)) != missing, name
 
 
 def test_text_is_not_shifted_without_an_icon(monkeypatch):

@@ -35,13 +35,18 @@ ENGLISH = {
     "Độ sáng": "Brightness", "Tự chuyển trang": "Change page every",
     "Tắt": "Off",
     "Tự mở trang Claude khi có phiên chờ": "Open the Claude page when a session is waiting",
-    "Tự chạy cùng Windows": "Start with Windows",
+    "Tự chạy cùng Windows": "Start with Windows", "Tự chạy khi đăng nhập": "Start at login",
     "Đổi trang: Ctrl + Alt + PgDn / PgUp.  Đóng cửa sổ thì app vẫn chạy.":
         "Change page: Ctrl + Alt + PgDn / PgUp.  Closing this window keeps the app running.",
+    "Đổi trang: Control + Option + PgDn / PgUp.  Đóng cửa sổ thì app vẫn chạy.":
+        "Change page: Control + Option + PgDn / PgUp.  Closing this window keeps the app running.",
     "Phím tắt đổi trang đang bị phần mềm khác dùng.": "The page shortcut is in use by another app.",
     "Windows không cho đổi cài đặt tự chạy.": "Windows did not allow this startup change.",
+    "macOS không cho đổi cài đặt tự chạy.": "macOS did not allow this startup change.",
     "App đang chạy ở chế độ không có cửa sổ.\nBấm stop.cmd rồi mở lại.":
         "The app is running without a window.\nRun stop.cmd, then open it again.",
+    "App đang chạy ở chế độ không có cửa sổ.\nChạy lệnh stop rồi mở lại.":
+        "The app is running without a window.\nUse the stop command, then open it again.",
 }
 
 _english = False

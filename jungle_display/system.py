@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 import psutil
 
-from .windows import read_disk_counters, read_processes
+from .host import fixed_mounts, read_disk_counters, read_processes
 
 HISTORY = 60
 
@@ -34,7 +34,7 @@ class SystemStats:
     down_history: list[float] = field(default_factory=list)
     up_history: list[float] = field(default_factory=list)
     cores: list[float] = field(default_factory=list)  # percent per core
-    disk_active: float | None = None  # percent of time the Windows drive was busy, None if unknown
+    disk_active: float | None = None  # percent of time the system drive was busy, None if unknown
     disk_read: float = 0.0            # bytes per second
     disk_write: float = 0.0
     disk_history: list[float] = field(default_factory=list)
@@ -55,7 +55,7 @@ def busiest_rate(old: dict, new: dict, seconds: float) -> tuple[float, float]:
     down = up = 0.0
     for name, now in new.items():
         before = old.get(name)
-        if before is None or "loopback" in name.lower():
+        if before is None or "loopback" in name.lower() or name == "lo0":  # lo0 is the macOS name
             continue
         down = max(down, (now.bytes_recv - before.bytes_recv) / seconds)
         up = max(up, (now.bytes_sent - before.bytes_sent) / seconds)
@@ -98,16 +98,14 @@ class SystemSampler:
 
 
 def list_disks() -> list[Disk]:
-    """Fixed disks in this machine (no network drives, optical drives or empty card readers)."""
+    """Fixed disks in this machine."""
     disks = []
-    for part in psutil.disk_partitions(all=False):
-        if "fixed" not in part.opts:
-            continue
+    for label, folder in fixed_mounts():
         try:
-            usage = psutil.disk_usage(part.mountpoint)
+            usage = psutil.disk_usage(folder)
         except OSError:
             continue
-        disks.append(Disk(part.mountpoint.rstrip("\\"), usage.percent, usage.free, usage.total))
+        disks.append(Disk(label, usage.percent, usage.free, usage.total))
     return disks
 
 

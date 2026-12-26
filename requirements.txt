@@ -2,3 +2,4 @@ pyserial==3.5
 pillow==13.0.0
 psutil==7.2.2
 pystray==0.19.5
+pyobjc-framework-cocoa==13.1; sys_platform == "darwin"

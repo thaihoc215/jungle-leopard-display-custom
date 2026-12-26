@@ -1,8 +1,11 @@
 import ctypes
 import threading
-import winreg
 
-from jungle_display import windows
+import pytest
+
+winreg = pytest.importorskip("winreg", reason="Windows only")
+
+from jungle_display import render, windows
 
 
 def test_only_one_copy_can_hold_the_lock(tmp_path):
@@ -49,3 +52,11 @@ def test_disk_counters_grow_and_unknown_drives_are_ignored(tmp_path):
     after = windows.read_disk_counters()
     assert all(b >= a > 0 for a, b in zip(before, after)) and after[3] > before[3]
     assert windows.read_disk_counters("no such drive") is None
+
+
+def test_every_icon_exists_in_the_font():
+    if not windows.HAS_ICONS:
+        pytest.skip("Segoe Fluent Icons is not installed")
+    missing = bytes(windows.icon_font(40).getmask("\uffff"))
+    for name, (glyph, _) in render.ICONS.items():
+        assert bytes(windows.icon_font(40).getmask(glyph)) != missing, name
